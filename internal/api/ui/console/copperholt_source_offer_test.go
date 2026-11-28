@@ -2,8 +2,9 @@
 
 // This regression test is copied into the pinned upstream console package during the Copperholt image build
 // (LIC-FIX01). It reads what the image will serve: the Management Console the build embedded and the login v1
-// pages the build generated into statik. Every page of both must show the AGPL-3.0 section 13 source offer in
-// Compliance's FINAL wording of 14 Nov 2026, with "Source code" linking to the published fork.
+// pages the build generated into statik. LIC-NOTICE-MOVE01 (Pieter's decision of 24 Nov 2026): every page of both
+// shows a small "Source code" footer link to the published fork for AGPL-3.0 section 13, and no source offer sentence
+// (the notice is in our Terms of Service, section 15).
 package console
 
 import (
@@ -22,9 +23,9 @@ import (
 )
 
 const (
-	copperholtSourceOffer = "This sign-in service runs a modified version of ZITADEL, free software under the GNU " +
-		"Affero General Public License v3.0. Get the source code of the version running here, free of charge:"
-	copperholtSourceURL = "https://github.com/cipherbuilds/zitadel"
+	// The LIC-FIX01 footer sentence the sign-in pages no longer show (LIC-NOTICE-MOVE01); only its start is pinned.
+	copperholtRetiredOffer = "This sign-in service runs a modified version of ZITADEL"
+	copperholtSourceURL    = "https://github.com/cipherbuilds/zitadel"
 )
 
 func copperholtLoginFile(t *testing.T, files http.FileSystem, name string) string {
@@ -56,8 +57,11 @@ func TestCopperholtSourceOfferOnEveryCorePage(t *testing.T) {
 				return err
 			}
 			text := string(raw)
-			if strings.Contains(text, copperholtSourceOffer) && strings.Contains(text, copperholtSourceURL) &&
-				strings.Contains(text, "noopener noreferrer") && strings.Contains(text, "Source code") {
+			if strings.Contains(text, copperholtRetiredOffer) || strings.Contains(text, "copperholt-source-offer") {
+				t.Errorf("%s still carries the retired source offer sentence", name)
+			}
+			if strings.Contains(text, copperholtSourceURL) && strings.Contains(text, "noopener noreferrer") &&
+				strings.Contains(text, "Source code") && strings.Contains(text, "copperholt-source-link") {
 				found = true
 			}
 			return nil
@@ -66,7 +70,7 @@ func TestCopperholtSourceOfferOnEveryCorePage(t *testing.T) {
 			t.Fatalf("the embedded console could not be read: %v", err)
 		}
 		if !found {
-			t.Fatal("the console footer (shown on every console page) does not carry the source offer and its link")
+			t.Fatal("the console footer (shown on every console page) does not carry the Source code link")
 		}
 	})
 
@@ -75,7 +79,7 @@ func TestCopperholtSourceOfferOnEveryCorePage(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the login v1 statik files are missing: %v", err)
 		}
-		// Rendered with every optional footer link and the watermark off: the offer is unconditional.
+		// Rendered with every optional footer link and the watermark off: the link is unconditional.
 		footer := copperholtLoginFile(t, files, "/templates/footer.html")
 		parsed, err := template.New("footer.html").Funcs(template.FuncMap{
 			"hasWatermark": func(any) bool { return false },
@@ -91,18 +95,17 @@ func TestCopperholtSourceOfferOnEveryCorePage(t *testing.T) {
 		}
 		rendered := strings.Join(strings.Fields(page.String()), " ")
 		link := `<a href="` + copperholtSourceURL + `" rel="noopener noreferrer" target="_blank" ` +
-			`data-testid="copperholt-source-link">Source code</a>`
-		if !strings.Contains(rendered, copperholtSourceOffer+" "+link+" </p>") {
-			t.Fatal("the login v1 footer does not render the source offer with its Source code link")
+			`data-testid="copperholt-source-link" >Source code</a >`
+		if !strings.Contains(rendered, link+" </footer>") {
+			t.Fatal("the login v1 footer does not render the Source code link among its footer links")
+		}
+		if strings.Contains(rendered, copperholtRetiredOffer) || strings.Contains(rendered, "<p") {
+			t.Fatal("the login v1 footer still renders the retired source offer sentence")
 		}
 		main := copperholtLoginFile(t, files, "/templates/main.html")
 		_, bottom, ok := strings.Cut(main, `{{define "main-bottom"}}`)
 		if !ok || !strings.Contains(bottom, `{{template "footer" .}}`) {
 			t.Fatal("the login v1 page frame no longer renders the footer")
-		}
-		if css := copperholtLoginFile(t, files, "/resources/themes/zitadel/css/zitadel.css"); !strings.Contains(css,
-			".copperholt-source-offer") {
-			t.Fatal("the login v1 stylesheet was built without the source offer style")
 		}
 		// Every page goes through the frame: a template that opens it also closes it (and so renders the footer),
 		// and no template other than the frame renders its own <html>.

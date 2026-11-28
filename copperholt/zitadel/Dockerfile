@@ -23,7 +23,7 @@ ENV PATH="/usr/local/go/bin:${PATH}" \
     NX_DAEMON="false"
 COPY --from=go-toolchain /usr/local/go /usr/local/go
 WORKDIR /src
-RUN apk add --no-cache bash=5.3.9-r1 build-base=0.5-r4 curl=8.23.0-r0 git=2.54.1-r0 gcompat=1.1.0-r4 make=4.4.1-r4
+RUN apk add --no-cache --upgrade bash build-base curl git gcompat make
 RUN git init \
     && git remote add origin https://github.com/zitadel/zitadel.git \
     && git fetch --depth 1 origin "${ZITADEL_REVISION}" \
@@ -47,11 +47,12 @@ RUN go get \
       golang.org/x/net@v0.62.0
 RUN --mount=type=cache,id=zitadel-pnpm-store,target=/root/.local/share/pnpm/store \
     corepack enable && pnpm install --frozen-lockfile
-# AGPL-3.0 section 13 source offer (LIC-FIX01, Compliance FINAL wording of 14 Nov 2026) on every page this image
-# serves: the Management Console footer (on every console page) and the login v1 footer (every login v1 page renders
-# it through main-bottom), each with "Source code" linking to the published fork. Applied before generation, which
-# compiles the login v1 stylesheet and templates into statik and builds the console that the binary embeds; the
-# regression below reads both as built.
+# AGPL-3.0 section 13 source offer (LIC-FIX01; LIC-NOTICE-MOVE01, Pieter's decision of 24 Nov 2026) on every page
+# this image serves: a small "Source code" link to the published fork beside the other links in the Management Console
+# footer (on every console page) and the login v1 footer (every login v1 page renders it through main-bottom). No
+# offer sentence is shown; the notice itself is in our Terms of Service. Applied before generation, which compiles the
+# login v1 templates into statik and builds the console that the binary embeds; the regression below reads both as
+# built.
 COPY core-source-offer.patch core-source-offer.before.sha256 core-source-offer.after.sha256 /opt/copperholt-core-source-offer/
 COPY --from=zitadel-tests source_offer_test.go /src/internal/api/ui/console/copperholt_source_offer_test.go
 RUN sha256sum -c /opt/copperholt-core-source-offer/core-source-offer.before.sha256 \
@@ -130,7 +131,7 @@ RUN --mount=type=cache,id=zitadel-go-mod,target=/go/pkg/mod \
     @zitadel/api:pack-linux-amd64 --excludeTaskDependencies
 
 FROM alpine@sha256:fd791d74b68913cbb027c6546007b3f0d3bc45125f797758156952bc2d6daf40 AS runtime-files
-RUN apk add --no-cache ca-certificates=20261020-r0 \
+RUN apk add --no-cache --upgrade ca-certificates \
     && addgroup -S -g 1000 zitadel \
     && adduser -S -D -H -u 1000 -G zitadel zitadel
 

@@ -1,4 +1,4 @@
-// Modified by Copperholt Ltd on 2026-11-14: every sign-in page shows the AGPL-3.0 source offer with a link to this repository.
+// Modified by Copperholt Ltd on 2026-11-24: every sign-in page shows a Source code footer link to this repository.
 
 "use client";
 

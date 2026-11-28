@@ -15,7 +15,7 @@ WORKDIR /src
 # protobufjs 7.6.5, sharp 0.35.5), so the install is the upstream frozen lockfile with no override. The upstream
 # tests build and pass unmodified, so the former login-test-contracts.patch is retired. src/lib/server/api.test.ts makes
 # its RSA fixture with the openssl CLI, so the builder stage (never the runtime image) carries it.
-RUN apk add --no-cache git=2.54.1-r0 openssl=3.5.9-r1
+RUN apk add --no-cache --upgrade git openssl
 RUN git clone --filter=blob:none https://github.com/zitadel/zitadel.git . \
     && git checkout "${ZITADEL_REVISION}"
 RUN --mount=type=cache,id=zitadel-login-pnpm-store,target=/root/.local/share/pnpm/store \
@@ -36,11 +36,12 @@ RUN sha256sum -c /opt/copperholt-login-cookies/login-cookie-flags.before.sha256 
     && git apply --whitespace=error-all /opt/copperholt-login-cookies/login-cookie-flags.patch \
     && sha256sum -c /opt/copperholt-login-cookies/login-cookie-flags.after.sha256 \
     && rm -r /opt/copperholt-login-cookies
-# AGPL-3.0 section 13 source offer (LIC-FIX01, Compliance FINAL wording of 14 Nov
-# 2026): every page the login serves (the (login) layout, its loading fallback and
-# the global error page) shows the footer line with the "Source code" link to the
-# published fork. The regression test below pins the wording and that every root
-# layout renders it.
+# AGPL-3.0 section 13 source offer (LIC-FIX01; LIC-NOTICE-MOVE01, Pieter's
+# decision of 24 Nov 2026): every page the login serves (the (login) layout, its
+# loading fallback and the global error page) shows a small "Source code" footer
+# link to the published fork; the notice itself is in our Terms of Service. The
+# regression test below pins the link, that no offer sentence is shown and that
+# every root layout renders it.
 COPY login-source-offer.patch login-source-offer.before.sha256 login-source-offer.after.sha256 /opt/copperholt-login-source-offer/
 COPY copperholt-source-offer.test.tsx /src/apps/login/src/components/copperholt-source-offer.test.tsx
 RUN sha256sum -c /opt/copperholt-login-source-offer/login-source-offer.before.sha256 \
@@ -77,8 +78,8 @@ RUN --network=none pnpm --dir apps/login exec vitest run --maxWorkers=2 \
 
 FROM node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 WORKDIR /app
-# The base's pending security upgrades are zlib and OpenSSL (named, not a blanket apk upgrade).
-RUN apk add --no-cache --upgrade zlib=1.4-r0 libcrypto3=3.5.9-r1 libssl3=3.5.9-r1 \
+# Packages follow the digest-pinned base's archive: named packages are upgraded with apk add --no-cache --upgrade, never pinned to exact versions (P1-01, 26 Nov 2026).
+RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 \
     && addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 --ingroup nodejs nextjs \
     && mkdir -p /.env-file \
@@ -88,6 +89,10 @@ RUN apk add --no-cache --upgrade zlib=1.4-r0 libcrypto3=3.5.9-r1 libssl3=3.5.9-r
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
              /usr/local/bin/pnpm /usr/local/bin/pnpx
 COPY --from=builder --chown=nextjs:nodejs /src/apps/login/.next/standalone ./
+# ZITADEL-COOKIE-SECRET01: upstream reads ZITADEL_SESSION_COOKIE_SECRET only from the environment, so this root-owned
+# wrapper reads it from the mounted Swarm secret file and then runs upstream's entrypoint unchanged. No value is
+# baked in; the wrapper fails closed without the file outside local development and never prints the value.
+COPY --chmod=0555 copperholt-login-entrypoint.sh /usr/local/bin/copperholt-login-entrypoint.sh
 USER nextjs
 ENV HOSTNAME="::" \
     PORT="3000" \
@@ -100,4 +105,4 @@ ENV HOSTNAME="::" \
     OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD ["/usr/local/bin/node", "/app/healthcheck.mjs", "/ui/v2/login/ready"]
-ENTRYPOINT ["/app/entrypoint.sh", "node", "apps/login/server.js"]
+ENTRYPOINT ["/usr/local/bin/copperholt-login-entrypoint.sh", "/app/entrypoint.sh", "node", "apps/login/server.js"]

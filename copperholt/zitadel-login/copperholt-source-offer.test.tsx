@@ -1,6 +1,7 @@
-// Copperholt regression (LIC-FIX01, 14 Nov 2026): every page this modified
-// login UI serves shows the AGPL-3.0 section 13 source offer in Compliance's
-// FINAL wording, with "Source code" linking to the published fork. Every root
+// Copperholt regression (LIC-FIX01, 14 Nov 2026; LIC-NOTICE-MOVE01, Pieter's
+// decision of 24 Nov 2026): every page this modified login UI serves shows a
+// small "Source code" footer link to the published fork, and no source offer
+// sentence (the notice is in our Terms of Service, section 15). Every root
 // layout (any file rendering <html>) must render the footer, so a page tree
 // added by a later upstream revision fails the image build until it does.
 import { render } from "@testing-library/react";
@@ -21,17 +22,20 @@ function roots(dir: string): string[] {
   });
 }
 
-describe("Copperholt AGPL source offer", () => {
-  it("is Compliance's FINAL sentence with the Source code link and no full stop", () => {
+describe("Copperholt AGPL source code link", () => {
+  it("is only the Source code link, with no source offer sentence", () => {
     const { getByTestId } = render(<CopperholtSourceOffer />);
-    expect(getByTestId("copperholt-source-offer").textContent).toBe(
-      "This sign-in service runs a modified version of ZITADEL, free software under the GNU Affero General " +
-        "Public License v3.0. Get the source code of the version running here, free of charge: Source code",
-    );
+    const footer = getByTestId("copperholt-source-offer");
+    expect(footer.tagName).toBe("FOOTER");
+    expect(footer.textContent).toBe("Source code");
+    expect(footer.textContent).not.toMatch(/ZITADEL|Affero|licen[cs]e/i);
+    expect(footer.querySelectorAll("p").length).toBe(0);
+    expect(footer.className).toContain("text-xs");
     const link = getByTestId("copperholt-source-link") as HTMLAnchorElement;
     expect(link.textContent).toBe("Source code");
     expect(link.getAttribute("href")).toBe("https://github.com/cipherbuilds/zitadel");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.getAttribute("target")).toBe("_blank");
   });
 
   it("is rendered by every root layout and the global error page", () => {
